@@ -2,6 +2,7 @@ package com.pynbbz.reachout.domain
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.util.Locale
 import java.util.UUID
 
 enum class Direction(val wireValue: String) {
@@ -26,13 +27,31 @@ enum class InteractionSource(val wireValue: String, val tieBreakPriority: Int) {
     NONE("none", 3)
 }
 
+object ProtocolLabels {
+    fun friendlyLabel(protocol: String, source: InteractionSource = InteractionSource.NONE): String {
+        val key = protocol.trim().lowercase(Locale.ROOT).ifEmpty { source.wireValue }
+        return when (key) {
+            "gmessages-rcs" -> "Google Messages (RCS)"
+            "gmessages-sms" -> "Google Messages (SMS)"
+            "instagramgo" -> "Instagram"
+            "whatsapp" -> "WhatsApp"
+            "telegram" -> "Telegram"
+            "signal" -> "Signal"
+            "sms" -> "SMS"
+            "call", "call_log" -> "Phone Call"
+            else -> key
+        }
+    }
+}
+
 @Serializable
 data class PersonRecord(
     val id: String = UUID.randomUUID().toString(),
     val canonicalName: String,
     val aliases: List<String> = emptyList(),
     val phones: List<String> = emptyList(),
-    val excludedRoomIds: List<String> = emptyList()
+    val excludedRoomIds: List<String> = emptyList(),
+    val cadenceDays: Int? = null
 )
 
 @Serializable
@@ -43,7 +62,8 @@ data class AppSettings(
     val broadcastToken: String = "",
     val defaultConnectedCallsOnly: Boolean = true,
     val defaultIncludeMissed: Boolean = false,
-    val defaultExpandContacts: Boolean = true
+    val defaultExpandContacts: Boolean = true,
+    val defaultMinCallDurationSec: Int = 0
 ) {
     companion object {
         const val DEFAULT_TASKER_PACKAGE = "net.dinglisch.android.taskerm"
@@ -59,6 +79,7 @@ data class LookupQuery(
     val includeSms: Boolean = true,
     val connectedCallsOnly: Boolean = true,
     val includeMissed: Boolean = false,
+    val minCallDurationSec: Int = 0,
     val expandContacts: Boolean = true,
     val noCache: Boolean = false
 )
@@ -67,11 +88,13 @@ data class StaleContactsQuery(
     val olderThanDays: Int = 14,
     val direction: Direction = Direction.ANY,
     val onlySavedPeople: Boolean = true,
+    val usePersonCadence: Boolean = false,
     val includeGroups: Boolean = false,
     val includeCalls: Boolean = true,
     val includeSms: Boolean = true,
     val connectedCallsOnly: Boolean = true,
     val includeMissed: Boolean = false,
+    val minCallDurationSec: Int = 0,
     val expandContacts: Boolean = true,
     val noCache: Boolean = false
 )
@@ -120,7 +143,8 @@ data class LastContactResult(
     val breakdownJson: String = "[]",
     val warnings: List<String> = emptyList(),
     val allEvents: List<InteractionEvent> = emptyList(),
-    val matchedPersonId: String? = null
+    val matchedPersonId: String? = null,
+    val cadenceDays: Int? = null
 ) {
     companion object {
         fun error(contactQuery: String, message: String): LastContactResult = LastContactResult(
@@ -137,7 +161,18 @@ data class BeeperChatSummary(
     val protocol: String,
     val timestampMs: Long?,
     val senderEntityId: String?,
-    val oneToOne: Boolean?
+    val oneToOne: Boolean?,
+    val isMuted: Boolean? = null,
+    val unreadCount: Int? = null
+)
+
+data class TimestampOrderAnalysis(
+    val orderLabel: String, // "descending", "ascending", or "unsorted"
+    val outOfOrderAdjacentPairs: Int,
+    val missingOrInvalidCount: Int,
+    val newestTimestampMs: Long?,
+    val oldestTimestampMs: Long?,
+    val isStrictlyNonIncreasing: Boolean
 )
 
 data class SchemaEndpointReport(

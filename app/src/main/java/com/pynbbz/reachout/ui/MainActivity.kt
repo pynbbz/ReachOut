@@ -77,7 +77,7 @@ private fun ReachOutAppScaffold(viewModel: ReachOutViewModel) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Reach Out Bridge - ${tabs[selectedTab].third}") }
+                title = { Text("ReachOut - ${tabs[selectedTab].third}") }
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },

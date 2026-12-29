@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pynbbz.reachout.domain.AppSettings
 import com.pynbbz.reachout.domain.Normalizers
+import com.pynbbz.reachout.domain.PeopleJsonCodec
 import com.pynbbz.reachout.domain.PersonRecord
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -60,7 +61,8 @@ class LocalDataStore(private val context: Context) {
             canonicalName = trimmedName,
             aliases = record.aliases.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
             phones = record.phones.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
-            excludedRoomIds = record.excludedRoomIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            excludedRoomIds = record.excludedRoomIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+            cadenceDays = record.cadenceDays?.takeIf { it > 0 }
         )
 
         var error: Throwable? = null
@@ -94,6 +96,39 @@ class LocalDataStore(private val context: Context) {
             val list = decodePeople(prefs[peopleKey]).filterNot { it.id == personId }
             prefs[peopleKey] = json.encodeToString(list)
         }
+    }
+
+    suspend fun exportPeopleJson(): String {
+        return PeopleJsonCodec.encodePretty(getPeopleSnapshot())
+    }
+
+    /**
+     * Imports people records from JSON safely, merging case-insensitively by canonicalName
+     * and applying defaults for any omitted fields (e.g. legacy exports without cadenceDays).
+     */
+    suspend fun importPeopleJson(rawJson: String): Result<Int> {
+        val decoded = PeopleJsonCodec.decodeWithDefaults(rawJson)
+        val incoming = decoded.getOrElse { return Result.failure(it) }
+
+        var importedCount = 0
+        context.reachOutDataStore.edit { prefs ->
+            val list = decodePeople(prefs[peopleKey]).toMutableList()
+            for (item in incoming) {
+                val existingIdx = list.indexOfFirst {
+                    it.canonicalName.equals(item.canonicalName, ignoreCase = true)
+                }
+                if (existingIdx >= 0) {
+                    val prev = list[existingIdx]
+                    list[existingIdx] = item.copy(id = prev.id)
+                } else {
+                    list.add(item)
+                }
+                importedCount++
+            }
+            list.sortBy { it.canonicalName.lowercase() }
+            prefs[peopleKey] = json.encodeToString(list)
+        }
+        return Result.success(importedCount)
     }
 
     /**

@@ -42,7 +42,8 @@ object ResultMerger {
         directionSearchExhausted: Boolean = false,
         errors: List<String> = emptyList(),
         warnings: List<String> = emptyList(),
-        matchedPersonId: String? = null
+        matchedPersonId: String? = null,
+        cadenceDays: Int? = null
     ): LastContactResult {
         val filtered = candidates
             .filter { it.timestampMs > 0L }
@@ -69,7 +70,8 @@ object ResultMerger {
                 breakdownJson = "[]",
                 warnings = warnings.distinct(),
                 allEvents = emptyList(),
-                matchedPersonId = matchedPersonId
+                matchedPersonId = matchedPersonId,
+                cadenceDays = cadenceDays
             )
         }
 
@@ -124,7 +126,8 @@ object ResultMerger {
             breakdownJson = json.encodeToString(breakdownEntries),
             warnings = warnings.distinct(),
             allEvents = filtered,
-            matchedPersonId = matchedPersonId
+            matchedPersonId = matchedPersonId,
+            cadenceDays = cadenceDays
         )
     }
 }

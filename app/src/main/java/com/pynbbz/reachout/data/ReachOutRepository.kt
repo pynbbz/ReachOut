@@ -7,8 +7,8 @@ import com.pynbbz.reachout.domain.Normalizers
 import com.pynbbz.reachout.domain.PersonRecord
 import com.pynbbz.reachout.domain.ResultMerger
 import com.pynbbz.reachout.domain.SchemaEndpointReport
+import com.pynbbz.reachout.domain.StaleContactRules
 import com.pynbbz.reachout.domain.StaleContactsQuery
-import com.pynbbz.reachout.domain.TimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -91,7 +91,8 @@ class ReachOutRepository(
                 normalizedPhones = combinedNormalizedPhones,
                 normalizedNameTokens = fullNameTokens,
                 connectedCallsOnly = query.connectedCallsOnly,
-                includeMissed = query.includeMissed
+                includeMissed = query.includeMissed,
+                minCallDurationSec = query.minCallDurationSec
             )
             candidates.addAll(callResult.events)
             if (callResult.error.isNotEmpty()) errors.add(callResult.error)
@@ -118,13 +119,13 @@ class ReachOutRepository(
             directionSearchExhausted = directionSearchExhausted,
             errors = errors,
             warnings = warnings,
-            matchedPersonId = matchedPerson?.id
+            matchedPersonId = matchedPerson?.id,
+            cadenceDays = matchedPerson?.cadenceDays
         )
     }
 
     suspend fun findStaleContacts(query: StaleContactsQuery): List<LastContactResult> =
         withContext(Dispatchers.IO) {
-            val thresholdSeconds = query.olderThanDays.toLong() * TimeFormatter.SECONDS_PER_DAY
             val results = mutableListOf<LastContactResult>()
 
             if (query.onlySavedPeople) {
@@ -144,11 +145,18 @@ class ReachOutRepository(
                             includeSms = query.includeSms,
                             connectedCallsOnly = query.connectedCallsOnly,
                             includeMissed = query.includeMissed,
+                            minCallDurationSec = query.minCallDurationSec,
                             expandContacts = query.expandContacts,
                             noCache = false // Reuse the freshly primed snapshot within batch
                         )
                     )
-                    if (!res.found || res.elapsedSeconds >= thresholdSeconds) {
+                    if (StaleContactRules.isStale(
+                            result = res,
+                            personCadenceDays = person.cadenceDays,
+                            fallbackOlderThanDays = query.olderThanDays,
+                            usePersonCadence = query.usePersonCadence
+                        )
+                    ) {
                         results.add(res)
                     }
                 }
@@ -171,11 +179,18 @@ class ReachOutRepository(
                             includeSms = query.includeSms,
                             connectedCallsOnly = query.connectedCallsOnly,
                             includeMissed = query.includeMissed,
+                            minCallDurationSec = query.minCallDurationSec,
                             expandContacts = query.expandContacts,
                             noCache = false
                         )
                     )
-                    if (!res.found || res.elapsedSeconds >= thresholdSeconds) {
+                    if (StaleContactRules.isStale(
+                            result = res,
+                            personCadenceDays = res.cadenceDays,
+                            fallbackOlderThanDays = query.olderThanDays,
+                            usePersonCadence = query.usePersonCadence
+                        )
+                    ) {
                         results.add(res)
                     }
                 }

@@ -22,6 +22,7 @@ object QueryParamParser {
         "include_sms",
         "connected_calls_only",
         "include_missed",
+        "min_call_duration_sec",
         "expand_contacts",
         "no_cache"
     )
@@ -30,11 +31,13 @@ object QueryParamParser {
         "older_than_days",
         "direction",
         "only_saved_people",
+        "use_person_cadence",
         "include_groups",
         "include_calls",
         "include_sms",
         "connected_calls_only",
         "include_missed",
+        "min_call_duration_sec",
         "expand_contacts",
         "no_cache"
     )
@@ -155,6 +158,11 @@ object QueryParamParser {
                 params["include_missed"],
                 default = settings.defaultIncludeMissed
             ),
+            minCallDurationSec = parseInt(
+                params["min_call_duration_sec"],
+                default = settings.defaultMinCallDurationSec,
+                minValue = 0
+            ),
             expandContacts = parseBoolean(
                 params["expand_contacts"],
                 default = settings.defaultExpandContacts
@@ -168,6 +176,7 @@ object QueryParamParser {
             olderThanDays = parseInt(params["older_than_days"], default = 14, minValue = 0),
             direction = Direction.parseFilter(params["direction"]),
             onlySavedPeople = parseBoolean(params["only_saved_people"], default = true),
+            usePersonCadence = parseBoolean(params["use_person_cadence"], default = false),
             includeGroups = parseBoolean(params["include_groups"], default = false),
             includeCalls = parseBoolean(params["include_calls"], default = true),
             includeSms = parseBoolean(params["include_sms"], default = true),
@@ -178,6 +187,11 @@ object QueryParamParser {
             includeMissed = parseBoolean(
                 params["include_missed"],
                 default = settings.defaultIncludeMissed
+            ),
+            minCallDurationSec = parseInt(
+                params["min_call_duration_sec"],
+                default = settings.defaultMinCallDurationSec,
+                minValue = 0
             ),
             expandContacts = parseBoolean(
                 params["expand_contacts"],

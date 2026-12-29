@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.pynbbz.reachout.domain.AppSettings
 import com.pynbbz.reachout.provider.ReachOutProvider
@@ -40,6 +42,9 @@ fun SettingsTab(
 ) {
     val clipboard = LocalClipboardManager.current
     var newPackage by remember { mutableStateOf("") }
+    var minCallDurText by remember(settings.defaultMinCallDurationSec) {
+        mutableStateOf(settings.defaultMinCallDurationSec.toString())
+    }
 
     Column(
         modifier = Modifier
@@ -167,7 +172,7 @@ fun SettingsTab(
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "Default Query Options",
@@ -195,23 +200,47 @@ fun SettingsTab(
                         viewModel.updateSettings { it.copy(defaultExpandContacts = v) }
                     }
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = minCallDurText,
+                        onValueChange = { v -> minCallDurText = v.filter { it.isDigit() } },
+                        label = { Text("Default min_call_duration_sec") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val sec = minCallDurText.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            minCallDurText = sec.toString()
+                            viewModel.updateSettings { it.copy(defaultMinCallDurationSec = sec) }
+                            viewModel.showMessage("Default min_call_duration_sec set to ${sec}s")
+                        }
+                    ) {
+                        Text("Save")
+                    }
+                }
             }
         }
 
-        // Copyable Tasker & ADB snippets
+        // Copyable Tasker & ADB snippets (Tasker 6.8.2-beta verified)
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Tasker & ADB Quick Copy",
+                    text = "Tasker 6.8.2-beta & ADB Quick Copy",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
 
                 CopyableSnippet(
-                    label = "Tasker SQL Query URI (/last_contact)",
+                    label = "SQL Query URI (/last_contact)",
                     value = "content://${ReachOutProvider.AUTHORITY}/${ReachOutProvider.PATH_LAST_CONTACT}",
                     onCopy = {
                         clipboard.setText(AnnotatedString(it))
@@ -220,11 +249,30 @@ fun SettingsTab(
                 )
 
                 CopyableSnippet(
-                    label = "Selection & Selection Args example",
-                    value = "Selection: query = ? AND direction = ?\nSelection Args: %par1,any",
+                    label = "Selection & newline-separated Selection Parameters",
+                    value = "Selection: query = ? AND direction = ?\nSelection Parameters (one per line):\n%friend\n%direction\nOrder By: (leave blank)\nOutput Column Divider: |||",
+                    copyPayload = "query = ? AND direction = ?",
                     onCopy = {
-                        clipboard.setText(AnnotatedString("query = ? AND direction = ?"))
+                        clipboard.setText(AnnotatedString(it))
                         viewModel.showMessage("Selection copied")
+                    }
+                )
+
+                CopyableSnippet(
+                    label = "URI query alternative (with Variable Convert -> URL Encode)",
+                    value = "content://${ReachOutProvider.AUTHORITY}/${ReachOutProvider.PATH_LAST_CONTACT}?query=%friend_enc&direction=%direction",
+                    onCopy = {
+                        clipboard.setText(AnnotatedString(it))
+                        viewModel.showMessage("URI query template copied")
+                    }
+                )
+
+                CopyableSnippet(
+                    label = "Single-query stale contacts (per-person cadence)",
+                    value = "content://${ReachOutProvider.AUTHORITY}/${ReachOutProvider.PATH_STALE_CONTACTS}?older_than_days=14&direction=out&only_saved_people=true&use_person_cadence=true",
+                    onCopy = {
+                        clipboard.setText(AnnotatedString(it))
+                        viewModel.showMessage("Stale contacts URI copied")
                     }
                 )
 
@@ -245,6 +293,7 @@ fun SettingsTab(
 private fun CopyableSnippet(
     label: String,
     value: String,
+    copyPayload: String = value,
     onCopy: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -258,7 +307,7 @@ private fun CopyableSnippet(
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = { onCopy(value) }) {
+            TextButton(onClick = { onCopy(copyPayload) }) {
                 Text("Copy")
             }
         }

@@ -3,7 +3,7 @@ package com.pynbbz.reachout.data
 import android.content.Context
 import android.database.sqlite.SQLiteException
 import android.provider.CallLog
-import com.pynbbz.reachout.domain.Direction
+import com.pynbbz.reachout.domain.CallLogRules
 import com.pynbbz.reachout.domain.InteractionEvent
 import com.pynbbz.reachout.domain.InteractionSource
 import com.pynbbz.reachout.domain.Normalizers
@@ -20,7 +20,8 @@ class CallLogAdapter(private val context: Context) {
         normalizedPhones: Set<String>,
         normalizedNameTokens: Set<String>,
         connectedCallsOnly: Boolean,
-        includeMissed: Boolean
+        includeMissed: Boolean,
+        minCallDurationSec: Int = 0
     ): AdapterQueryResult {
         if (!PermissionChecker.isGranted(context, PermissionChecker.PERMISSION_CALL_LOG)) {
             return AdapterQueryResult()
@@ -70,26 +71,16 @@ class CallLogAdapter(private val context: Context) {
                     val callType = if (typeIdx >= 0) cursor.getInt(typeIdx) else -1
                     val durationSec = if (durIdx >= 0) cursor.getLong(durIdx).coerceAtLeast(0L) else 0L
 
-                    val isMissedLike = callType == CallLog.Calls.MISSED_TYPE ||
-                        callType == CallLog.Calls.VOICEMAIL_TYPE ||
-                        callType == CallLog.Calls.REJECTED_TYPE ||
-                        callType == CallLog.Calls.BLOCKED_TYPE
-
-                    if (isMissedLike && !includeMissed) continue
-
-                    val direction = when (callType) {
-                        CallLog.Calls.OUTGOING_TYPE -> Direction.OUT
-                        CallLog.Calls.INCOMING_TYPE -> Direction.IN
-                        CallLog.Calls.MISSED_TYPE,
-                        CallLog.Calls.VOICEMAIL_TYPE,
-                        CallLog.Calls.REJECTED_TYPE,
-                        CallLog.Calls.BLOCKED_TYPE -> Direction.IN
-                        else -> Direction.UNKNOWN
+                    if (!CallLogRules.shouldIncludeCall(
+                            callType = callType,
+                            durationSec = durationSec,
+                            connectedCallsOnly = connectedCallsOnly,
+                            includeMissed = includeMissed,
+                            minCallDurationSec = minCallDurationSec
+                        )
+                    ) {
+                        continue
                     }
-
-                    // Filter to duration > 0 when connected_calls_only=true so unanswered
-                    // outgoing/incoming dials do not reset the clock.
-                    if (connectedCallsOnly && !isMissedLike && durationSec <= 0L) continue
 
                     val tsMs = TimestampParser.parseTimestampToMillis(cursor, dateIdx) ?: continue
 
@@ -97,7 +88,7 @@ class CallLogAdapter(private val context: Context) {
                         InteractionEvent(
                             source = InteractionSource.CALL_LOG,
                             protocol = "call",
-                            direction = direction,
+                            direction = CallLogRules.directionForType(callType),
                             matchedTitle = cachedName.ifEmpty { rawNumber },
                             phoneNumber = rawNumber,
                             timestampMs = tsMs,

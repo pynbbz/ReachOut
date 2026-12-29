@@ -152,7 +152,7 @@ fun StatusTab(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Inspects /chats?limit=5, limit/pagination behavior, and /messages?roomIds=<firstRoom>&limit=5. Reads column names, inferred types, timestamp magnitude, protocols, and row counts only. Never reads message bodies.",
+                    text = "Analyzes full /chats timestamp order, protocols, and pagination, then samples /messages?roomIds=<id>&limit=25 across up to 10 recent one-to-one rooms spanning distinct protocols. Never reads messagePreview, text_content, image_path, video_path, or reactions.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

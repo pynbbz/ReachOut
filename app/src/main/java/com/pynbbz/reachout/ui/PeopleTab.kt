@@ -1,18 +1,18 @@
 package com.pynbbz.reachout.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,9 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.pynbbz.reachout.domain.BeeperChatSummary
 import com.pynbbz.reachout.domain.PersonRecord
+import com.pynbbz.reachout.domain.ProtocolLabels
 import java.util.UUID
 
 @Composable
@@ -46,6 +48,22 @@ fun PeopleTab(
 ) {
     var editingPerson by remember { mutableStateOf<PersonRecord?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportPeopleToUri(uri)
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importPeopleFromUri(uri)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -73,6 +91,24 @@ fun PeopleTab(
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { exportLauncher.launch("reachout-people.json") },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Export JSON")
+            }
+            OutlinedButton(
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Import JSON")
+            }
+        }
+
         if (people.isEmpty()) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -85,7 +121,7 @@ fun PeopleTab(
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "Add friends with their alternate chat titles, handles, phone numbers, and excluded Beeper room IDs. Used for alias expansion and /stale_contacts.",
+                        text = "Add friends with their alternate chat titles, handles, phone numbers, optional cadence (days), and excluded Beeper room IDs. Used for alias expansion and /stale_contacts.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -154,6 +190,14 @@ private fun PersonCard(
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             }
+            if (person.cadenceDays != null) {
+                Text(
+                    text = "Cadence: every ${person.cadenceDays} days",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium
+                )
+            }
             if (person.aliases.isNotEmpty()) {
                 Text(
                     text = "Aliases: ${person.aliases.joinToString(", ")}",
@@ -188,6 +232,7 @@ private fun PersonEditorDialog(
     onSave: (PersonRecord) -> Unit
 ) {
     var canonicalName by remember(initial) { mutableStateOf(initial?.canonicalName.orEmpty()) }
+    var cadenceText by remember(initial) { mutableStateOf(initial?.cadenceDays?.toString().orEmpty()) }
     var aliasesText by remember(initial) { mutableStateOf(initial?.aliases?.joinToString("\n").orEmpty()) }
     var phonesText by remember(initial) { mutableStateOf(initial?.phones?.joinToString("\n").orEmpty()) }
     var excludedText by remember(initial) { mutableStateOf(initial?.excludedRoomIds?.joinToString("\n").orEmpty()) }
@@ -208,6 +253,15 @@ private fun PersonEditorDialog(
                     onValueChange = { canonicalName = it },
                     label = { Text("Canonical name *") },
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = cadenceText,
+                    onValueChange = { v -> cadenceText = v.filter { it.isDigit() } },
+                    label = { Text("Cadence (days)") },
+                    placeholder = { Text("Optional, e.g. 14") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -248,12 +302,14 @@ private fun PersonEditorDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    val cadence = cadenceText.trim().toIntOrNull()?.takeIf { it > 0 }
                     val record = PersonRecord(
                         id = initial?.id ?: UUID.randomUUID().toString(),
                         canonicalName = canonicalName.trim(),
                         aliases = splitLinesOrCommas(aliasesText),
                         phones = splitLinesOrCommas(phonesText),
-                        excludedRoomIds = splitLinesOrCommas(excludedText)
+                        excludedRoomIds = splitLinesOrCommas(excludedText),
+                        cadenceDays = cadence
                     )
                     onSave(record)
                 },
@@ -308,6 +364,7 @@ private fun BeeperRoomPickerDialog(
         else chats.filter {
             it.title.lowercase().contains(q) ||
                 it.protocol.lowercase().contains(q) ||
+                ProtocolLabels.friendlyLabel(it.protocol).lowercase().contains(q) ||
                 it.roomId.lowercase().contains(q)
         }.take(100)
     }
@@ -359,9 +416,10 @@ private fun BeeperRoomPickerDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             items(filtered, key = { "${it.roomId}_${it.title}" }) { chat ->
+                                val label = ProtocolLabels.friendlyLabel(chat.protocol)
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Text(
-                                        text = "${chat.title.ifBlank { "(untitled)" }} [${chat.protocol.ifBlank { "beeper" }}]",
+                                        text = "${chat.title.ifBlank { "(untitled)" }} [$label]",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium
                                     )

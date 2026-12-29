@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.pynbbz.reachout.domain.Direction
 import com.pynbbz.reachout.domain.InteractionSource
 import com.pynbbz.reachout.domain.LastContactResult
+import com.pynbbz.reachout.domain.ProtocolLabels
 import com.pynbbz.reachout.domain.TimeFormatter
 import java.time.Instant
 import java.time.ZoneId
@@ -114,7 +115,7 @@ fun LookupTab(
                     onCheckedChange = { c -> viewModel.updateLookupForm { it.copy(connectedCallsOnly = c) } }
                 )
                 ToggleRow(
-                    label = "Bypass 15s /chats cache",
+                    label = "Bypass 60s /chats cache",
                     checked = form.noCache,
                     onCheckedChange = { c -> viewModel.updateLookupForm { it.copy(noCache = c) } }
                 )
@@ -178,7 +179,7 @@ private fun WinningResultCard(result: LastContactResult) {
                 style = MaterialTheme.typography.labelLarge
             )
             if (result.found) {
-                val channel = result.protocol.ifBlank { result.source.wireValue }
+                val channel = ProtocolLabels.friendlyLabel(result.protocol, result.source)
                 Text(
                     text = "${result.elapsedHuman} via $channel (${result.direction.wireValue})",
                     style = MaterialTheme.typography.headlineSmall,
@@ -280,8 +281,9 @@ private fun BreakdownCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        val channelLabel = ProtocolLabels.friendlyLabel(ev.protocol, ev.source)
                         Text(
-                            text = "${ev.protocol.ifBlank { ev.source.wireValue }} (${ev.direction.wireValue}) - $elapsed",
+                            text = "$channelLabel (${ev.direction.wireValue}) - $elapsed",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )

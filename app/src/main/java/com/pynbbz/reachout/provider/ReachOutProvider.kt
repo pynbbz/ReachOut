@@ -51,6 +51,12 @@ class ReachOutProvider : ContentProvider() {
             "breakdown_json"
         )
 
+        /**
+         * Optional extra columns selectable explicitly via `projection` (`Columns` in Tasker)
+         * without altering the default 17-column schema or column order.
+         */
+        val OPTIONAL_LAST_CONTACT_COLUMNS = setOf("cadence_days")
+
         val SCHEMA_COLUMNS = arrayOf(
             "endpoint",
             "row_count",
@@ -210,7 +216,11 @@ class ReachOutProvider : ContentProvider() {
         results: List<LastContactResult>,
         projection: Array<out String>?
     ): MatrixCursor {
-        val columns = resolveProjection(projection, LAST_CONTACT_COLUMNS)
+        val columns = resolveProjection(
+            requested = projection,
+            defaultColumns = LAST_CONTACT_COLUMNS,
+            optionalColumns = OPTIONAL_LAST_CONTACT_COLUMNS
+        )
         val cursor = MatrixCursor(columns, results.size)
 
         for (r in results) {
@@ -231,7 +241,8 @@ class ReachOutProvider : ContentProvider() {
                 "duration_sec" to r.durationSec,
                 "direction_search_exhausted" to if (r.directionSearchExhausted) 1 else 0,
                 "error" to r.error,
-                "breakdown_json" to r.breakdownJson
+                "breakdown_json" to r.breakdownJson,
+                "cadence_days" to (r.cadenceDays ?: 0)
             )
             cursor.addRow(columns.map { col -> rowMap[col] ?: "" }.toTypedArray())
         }
@@ -242,7 +253,11 @@ class ReachOutProvider : ContentProvider() {
         reports: List<SchemaEndpointReport>,
         projection: Array<out String>?
     ): MatrixCursor {
-        val columns = resolveProjection(projection, SCHEMA_COLUMNS)
+        val columns = resolveProjection(
+            requested = projection,
+            defaultColumns = SCHEMA_COLUMNS,
+            optionalColumns = emptySet()
+        )
         val cursor = MatrixCursor(columns, reports.size)
 
         for (rep in reports) {
@@ -268,12 +283,13 @@ class ReachOutProvider : ContentProvider() {
 
     private fun resolveProjection(
         requested: Array<out String>?,
-        allowed: Array<String>
+        defaultColumns: Array<String>,
+        optionalColumns: Set<String>
     ): Array<String> {
-        if (requested.isNullOrEmpty()) return allowed
-        val allowedSet = allowed.toSet()
+        if (requested.isNullOrEmpty()) return defaultColumns
+        val allowedSet = defaultColumns.toSet() + optionalColumns
         val filtered = requested.filter { it in allowedSet }
-        return if (filtered.isEmpty()) allowed else filtered.toTypedArray()
+        return if (filtered.isEmpty()) defaultColumns else filtered.toTypedArray()
     }
 
     override fun getType(uri: Uri): String? = null

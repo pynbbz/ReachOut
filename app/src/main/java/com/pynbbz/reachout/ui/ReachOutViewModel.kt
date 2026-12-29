@@ -1,8 +1,11 @@
 package com.pynbbz.reachout.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.pynbbz.reachout.ReachOutApp
 import com.pynbbz.reachout.data.PermissionChecker
 import com.pynbbz.reachout.data.PermissionSnapshot
@@ -168,6 +171,7 @@ class ReachOutViewModel(application: Application) : AndroidViewModel(application
                     includeSms = form.includeSms,
                     connectedCallsOnly = form.connectedCallsOnly,
                     includeMissed = currentSettings.defaultIncludeMissed,
+                    minCallDurationSec = currentSettings.defaultMinCallDurationSec,
                     expandContacts = currentSettings.defaultExpandContacts,
                     noCache = form.noCache
                 )
@@ -215,6 +219,47 @@ class ReachOutViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             store.deletePerson(personId)
             showMessage("Deleted '$name'")
+        }
+    }
+
+    fun exportPeopleToUri(uri: Uri) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val jsonText = store.exportPeopleJson()
+                    val resolver = getApplication<Application>().contentResolver
+                    val stream = resolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("Unable to open destination file")
+                    stream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                        writer.write(jsonText)
+                    }
+                    store.getPeopleSnapshot().size
+                }
+            }
+            result.onSuccess { count ->
+                showMessage("Exported $count saved people to JSON")
+            }.onFailure { err ->
+                showMessage("Export failed: ${err.message ?: "unknown error"}")
+            }
+        }
+    }
+
+    fun importPeopleFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val resolver = getApplication<Application>().contentResolver
+                    val stream = resolver.openInputStream(uri)
+                        ?: throw IllegalStateException("Unable to open selected file")
+                    val rawJson = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    store.importPeopleJson(rawJson).getOrThrow()
+                }
+            }
+            result.onSuccess { count ->
+                showMessage("Imported $count people from JSON")
+            }.onFailure { err ->
+                showMessage("Import failed: ${err.message ?: "invalid JSON"}")
+            }
         }
     }
 
